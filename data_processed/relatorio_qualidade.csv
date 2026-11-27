@@ -1,0 +1,12 @@
+dimensao,regra,violacoes_antes,%_antes,violacoes_depois,%_depois
+Acurácia,idade entre 0 e 100,16,0.11,0,0.0
+Acurácia,ano de fabricação entre 1950 e o ano do acidente,848,5.95,0,0.0
+Acurácia,horário no formato hh:mm:ss,0,0.0,0,0.0
+Completude,local (br e km) preenchido,71,0.5,0,0.0
+Completude,idade preenchida,222,1.56,241,1.7
+Completude,tipo de veículo preenchido,406,2.85,39,0.27
+Completude,ano de fabricação preenchido,406,2.85,1252,8.82
+Consistência,condutor com 14 anos ou mais,3,0.02,0,0.0
+Consistência,pedestre/cavaleiro com tipo de veículo 'Sem veículo',367,2.57,0,0.0
+Consistência,ausência de informação sempre como nulo (sem 'Ignorado'/'Não Informado'),152,1.07,0,0.0
+Tempestividade,ano do acidente entre 2022 e o ano atual,0,0.0,0,0.0

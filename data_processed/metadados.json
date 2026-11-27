@@ -1,0 +1,180 @@
+{
+  "gerado_em": "2026-11-27T19:43:37",
+  "fonte": "PRF - Dados Abertos, acidentes agrupados por pessoa (todas as causas e tipos)",
+  "arquivos_origem": {
+    "acidentes2022_todas_causas_tipos.csv": "480365bfbe0eaa0cd25384b4a31f0258ad3de6f61d5e4b392f4d08a306d35998",
+    "acidentes2023_todas_causas_tipos.csv": "3405aea4cc21e1f9b296ac838b42fd4d1db888937fa3c65e6b98f7a62ac7fc31",
+    "acidentes2024_todas_causas_tipos.csv": "a6457e965dc360cc1bc7dd0fd90929b0a56dee085352f1d0d4e4b6b4f8b61300",
+    "acidentes2025_todas_causas_tipos.csv": "b48968a8017a9abda7b6149c894554c7cc3ca1c09257c7dedf2937ebce02e0d3",
+    "acidentes2026_todas_causas_tipos.csv": "efad67129f86b1502ac48a557ff0ffe7e6b5a4a3a6fc14e606e86ea1dfb62393"
+  },
+  "recorte": {
+    "uf": "PI",
+    "periodo": [
+      "2022-01-01",
+      "2026-10-31"
+    ]
+  },
+  "linhas": 14193,
+  "alvo": {
+    "coluna": "grave_ou_obito",
+    "1": "Lesões Graves ou Óbito",
+    "0": "Ileso ou Lesões Leves",
+    "proporcao_positivos": 0.2384
+  },
+  "controle": {
+    "id": "agrupar pessoas do mesmo sinistro na validação (não é feature)",
+    "ano_arquivo": "linhagem / separação temporal (não é feature)"
+  },
+  "features_categoricas": {
+    "tipo_envolvido": [
+      "Cavaleiro",
+      "Condutor",
+      "Passageiro",
+      "Pedestre"
+    ],
+    "tipo_veiculo": [
+      "Automóvel",
+      "Bicicleta",
+      "Caminhonete",
+      "Caminhão",
+      "Caminhão-trator",
+      "Camioneta",
+      "Micro-ônibus",
+      "Motocicleta",
+      "Motoneta",
+      "Outros",
+      "Sem veículo",
+      "Utilitário",
+      "Ônibus"
+    ],
+    "tipo_acidente": [
+      "Atropelamento de Animal",
+      "Atropelamento de Pedestre",
+      "Capotamento",
+      "Colisão com objeto",
+      "Colisão frontal",
+      "Colisão lateral mesmo sentido",
+      "Colisão lateral sentido oposto",
+      "Colisão transversal",
+      "Colisão traseira",
+      "Engavetamento",
+      "Eventos atípicos",
+      "Incêndio",
+      "Outros",
+      "Queda de ocupante de veículo",
+      "Saída de leito carroçável",
+      "Tombamento"
+    ],
+    "br": [
+      "BR-135",
+      "BR-20",
+      "BR-222",
+      "BR-230",
+      "BR-235",
+      "BR-316",
+      "BR-343",
+      "BR-402",
+      "BR-407",
+      "Outros"
+    ],
+    "dia_semana": [
+      "domingo",
+      "quarta-feira",
+      "quinta-feira",
+      "segunda-feira",
+      "sexta-feira",
+      "sábado",
+      "terça-feira"
+    ],
+    "fase_dia": [
+      "Amanhecer",
+      "Anoitecer",
+      "Plena Noite",
+      "Pleno dia"
+    ],
+    "condicao_metereologica": [
+      "Chuva",
+      "Céu Claro",
+      "Garoa/Chuvisco",
+      "Nevoeiro/Neblina",
+      "Nublado",
+      "Outros",
+      "Sol"
+    ],
+    "tipo_pista": [
+      "Dupla",
+      "Múltipla",
+      "Simples"
+    ],
+    "uso_solo": [
+      "Não",
+      "Sim"
+    ],
+    "faixa_etaria": [
+      "0-17",
+      "18-29",
+      "30-44",
+      "45-59",
+      "60+"
+    ]
+  },
+  "features_numericas": {
+    "hora": {
+      "min": 0.0,
+      "max": 23.0
+    },
+    "trecho_km": {
+      "min": 0.0,
+      "max": 650.0
+    },
+    "idade_veiculo": {
+      "min": 0.0,
+      "max": 59.0
+    },
+    "tracado_aclive": {
+      "min": 0.0,
+      "max": 1.0
+    },
+    "tracado_curva": {
+      "min": 0.0,
+      "max": 1.0
+    },
+    "tracado_declive": {
+      "min": 0.0,
+      "max": 1.0
+    },
+    "tracado_em_obras": {
+      "min": 0.0,
+      "max": 1.0
+    },
+    "tracado_intersecao_de_vias": {
+      "min": 0.0,
+      "max": 1.0
+    },
+    "tracado_ponte": {
+      "min": 0.0,
+      "max": 1.0
+    },
+    "tracado_reta": {
+      "min": 0.0,
+      "max": 1.0
+    },
+    "tracado_retorno_regulamentado": {
+      "min": 0.0,
+      "max": 1.0
+    },
+    "tracado_rotatoria": {
+      "min": 0.0,
+      "max": 1.0
+    },
+    "tracado_viaduto": {
+      "min": 0.0,
+      "max": 1.0
+    },
+    "tracado_outros": {
+      "min": 0.0,
+      "max": 1.0
+    }
+  }
+}

@@ -1,0 +1,11 @@
+# Ambiente Python
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Configurações locais
+.claude/
+.vscode/
+.env
+data_raw/
