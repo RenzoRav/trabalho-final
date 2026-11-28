@@ -303,9 +303,3 @@ As dependências do projeto estão em `requirements.txt`. O artefato `joblib` de
 - `models/metrics/roc_precision_recall_curves.png`: curvas ROC e Precision–Recall;
 - `models/metrics/threshold_selection.png`: relação entre limiares, F2, recall e precisão;
 - `models/shap/shap_feature_importance.csv`: importância global.
-
-## Autores e contato
-
-- **Autores do model card:** equipe do trabalho final.
-- **Manutenção:** responsáveis pelo repositório do projeto.
-- **Contato:** utilizar o canal de comunicação definido pela equipe no repositório.
