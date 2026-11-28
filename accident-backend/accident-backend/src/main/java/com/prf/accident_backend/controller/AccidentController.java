@@ -1,0 +1,58 @@
+package com.prf.accident_backend.controller;
+
+import java.security.Principal;
+import java.util.Map;
+
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.prf.accident_backend.dto.AccidentRequest;
+import com.prf.accident_backend.dto.AccidentResponse;
+import com.prf.accident_backend.service.AccidentService;
+import com.prf.accident_backend.service.PredictionService;
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+
+@RestController
+@RequestMapping("/api")
+@RequiredArgsConstructor
+public class AccidentController {
+
+    private final AccidentService accidentService;
+    private final PredictionService predictionService;
+
+    @PostMapping("/predict")
+    public ResponseEntity<AccidentResponse> predict(
+            @Valid @RequestBody AccidentRequest request,
+            Principal principal) {
+
+        AccidentResponse response = accidentService.predict(request);
+
+        if (principal != null) {
+            response = predictionService.predict(principal.getName(), request, response);
+        }
+
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/health")
+    public ResponseEntity<Map<String, Object>> health() {
+        return ResponseEntity.ok(accidentService.health());
+    }
+
+    @GetMapping("/model")
+    public ResponseEntity<Map<String, Object>> model() {
+        return ResponseEntity.ok(accidentService.getModel());
+    }
+
+    @GetMapping(value = "/model-card", produces = MediaType.TEXT_PLAIN_VALUE)
+    public ResponseEntity<String> modelCard() {
+        return ResponseEntity.ok(accidentService.getModelCard());
+    }
+}
