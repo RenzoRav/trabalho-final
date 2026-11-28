@@ -1,0 +1,10 @@
+{
+  "metrica_principal": "F2 da classe 1",
+  "erro_mais_custoso": "falso negativo",
+  "limiar_medio": 0.06146996560054164,
+  "limiar_alto": 0.12242791354503789,
+  "recall_triagem_alvo": 0.95,
+  "recall_oof_limite_alto": 0.8762924667651403,
+  "precisao_oof_limite_alto": 0.4232209737827715,
+  "f2_oof_limite_alto": 0.7217592310965011
+}

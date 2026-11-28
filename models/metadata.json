@@ -1,0 +1,67 @@
+{
+  "versao_modelo": "1.0.0",
+  "gerado_em": "2026-11-28T12:31:13",
+  "usuario": "Central da PRF responsável pela triagem e despacho",
+  "alvo": "grave_ou_obito",
+  "erro_mais_custoso": "falso negativo",
+  "metrica_principal": "F2 da classe 1",
+  "modelo_vencedor": "svc",
+  "criterio_vencedor": "maior F2 da classe 1 na validação cruzada",
+  "ganho_f2_sobre_default": 0.2971798499323778,
+  "random_state": 42,
+  "n_iter_maximo": 20,
+  "validacao": {
+    "tipo": "StratifiedGroupKFold",
+    "n_splits": 5,
+    "grupo": "id"
+  },
+  "dados": {
+    "registros": 14193,
+    "periodo": [
+      "2022-01-01",
+      "2026-10-31"
+    ]
+  },
+  "configuracao_operacional": {
+    "metrica_principal": "F2 da classe 1",
+    "erro_mais_custoso": "falso negativo",
+    "limiar_medio": 0.06146996560054164,
+    "limiar_alto": 0.12242791354503789,
+    "recall_triagem_alvo": 0.95,
+    "recall_oof_limite_alto": 0.8762924667651403,
+    "precisao_oof_limite_alto": 0.4232209737827715,
+    "f2_oof_limite_alto": 0.7217592310965011
+  },
+  "metricas_teste": {
+    "modelo": "svc",
+    "versao": "1.0.0",
+    "registros_teste": 2838,
+    "f2_classe_1": 0.7031440409456495,
+    "f1_macro": 0.6501911450299951,
+    "recall_classe_1": 0.8535502958579881,
+    "precisao_classe_1": 0.4124374553252323,
+    "acuracia": 0.6754756871035941,
+    "roc_auc": 0.8184031331935694,
+    "pr_auc": 0.5877148458226955,
+    "matriz_confusao": [
+      [
+        1340,
+        822
+      ],
+      [
+        99,
+        577
+      ]
+    ],
+    "limiar_alto": 0.12242791354503789
+  },
+  "contexto_shap": {
+    "indice_registro": 6697,
+    "id_sinistro": 615655,
+    "classe_real": 1,
+    "classe_predita": 1,
+    "score_classe_1": 0.8818749618450253,
+    "registros_explicados": 200,
+    "registros_background": 100
+  }
+}

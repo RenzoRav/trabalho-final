@@ -1,0 +1,56 @@
+{
+  "decision_tree": {
+    "min_samples_split": 20,
+    "min_samples_leaf": 8,
+    "max_features": null,
+    "max_depth": 5,
+    "criterion": "entropy",
+    "class_weight": "balanced"
+  },
+  "random_forest": {
+    "n_estimators": 800,
+    "min_samples_split": 2,
+    "min_samples_leaf": 4,
+    "max_features": null,
+    "max_depth": 5,
+    "criterion": "log_loss",
+    "class_weight": "balanced_subsample",
+    "bootstrap": true
+  },
+  "knn": {
+    "weights": "distance",
+    "p": 1,
+    "n_neighbors": 3,
+    "leaf_size": 40,
+    "algorithm": "kd_tree"
+  },
+  "logistic_regression": {
+    "solver": "liblinear",
+    "penalty": "l1",
+    "max_iter": 1000,
+    "class_weight": "balanced",
+    "C": 1
+  },
+  "mlp": {
+    "solver": "sgd",
+    "learning_rate_init": 0.01,
+    "learning_rate": "constant",
+    "hidden_layer_sizes": [
+      100,
+      50
+    ],
+    "early_stopping": false,
+    "batch_size": 256,
+    "alpha": 0.01,
+    "activation": "relu"
+  },
+  "naive_bayes": {
+    "var_smoothing": 1e-05
+  },
+  "svc": {
+    "kernel": "rbf",
+    "gamma": "scale",
+    "class_weight": "balanced",
+    "C": 1
+  }
+}
