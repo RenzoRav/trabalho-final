@@ -8,7 +8,9 @@ public record PredictionResponse(
         Long userId,
         AccidentRequest request,
         AccidentResponse result,
-        Instant createdAt
+        Instant createdAt,
+        Long analysisId,
+        Instant reviewRequestedAt
 
 ) {
 }
