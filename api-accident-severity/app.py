@@ -48,7 +48,7 @@ def health():
 
 @app.get("/model")
 def model_information():
-    return metadata
+    return {**metadata, "input_features": list(model.feature_names_in_)}
 
 
 @app.get("/model-card", response_class=PlainTextResponse)

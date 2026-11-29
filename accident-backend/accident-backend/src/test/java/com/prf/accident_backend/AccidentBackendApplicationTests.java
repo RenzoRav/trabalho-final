@@ -1,13 +1,279 @@
 package com.prf.accident_backend;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.web.client.ResourceAccessException;
 
-@SpringBootTest
+import com.prf.accident_backend.client.AccidentClient;
+import com.prf.accident_backend.dto.AccidentRequest;
+import com.prf.accident_backend.dto.AccidentResponse;
+import com.prf.accident_backend.dto.Contribution;
+import com.prf.accident_backend.dto.LocalExplanation;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:accident;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "admin.email=admin@example.com",
+        "app.cors.allowed-origins=http://localhost:5173"
+})
+@AutoConfigureMockMvc
+@Import(AccidentBackendApplicationTests.ModelFixture.class)
 class AccidentBackendApplicationTests {
+    private static final String TEST_PASSWORD = UUID.randomUUID().toString();
+    private static final String CASE = """
+            {
+              "tipo_envolvido":"Condutor", "tipo_veiculo":"Automóvel",
+              "tipo_acidente":"Colisão traseira", "br":"BR-316", "dia_semana":"sábado",
+              "fase_dia":"Plena Noite", "condicao_metereologica":"Nublado",
+              "tipo_pista":"Simples", "uso_solo":"Sim", "faixa_etaria":"45-59",
+              "hora":1, "trecho_km":410, "idade_veiculo":28,
+              "tracado_aclive":0, "tracado_curva":0, "tracado_declive":0, "tracado_em_obras":0,
+              "tracado_intersecao_de_vias":0, "tracado_ponte":0, "tracado_reta":1,
+              "tracado_retorno_regulamentado":0, "tracado_rotatoria":0, "tracado_viaduto":0,
+              "tracado_outros":0
+            }
+            """;
 
-	@Test
-	void contextLoads() {
-	}
+    @Autowired private MockMvc mvc;
+    @Autowired private JsonMapper mapper;
+    @Autowired private StubModel model;
 
+    @DynamicPropertySource
+    static void secrets(DynamicPropertyRegistry properties) {
+        byte[] key = new byte[32];
+        new SecureRandom().nextBytes(key);
+        String secret = Base64.getEncoder().encodeToString(key);
+        properties.add("jwt.secret", () -> secret);
+        properties.add("admin.password", () -> TEST_PASSWORD);
+    }
+
+    @BeforeEach
+    void modelResponses() {
+        var explanation = new LocalExplanation("PermutationSHAP", 0.21,
+                List.of(new Contribution("tipo_veiculo", 0.24, "aumenta")));
+        model.response = new AccidentResponse("1.0.0", "svc", 0.45,
+                1, "grave_ou_obito", "alto", 0.06, 0.12, explanation);
+        model.unavailable = false;
+    }
+
+    @Test
+    void documentsSecurityAndServesModelInformation() throws Exception {
+        String token = register("model@example.com").get("token").asText();
+        mvc.perform(get("/api/health")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.model_version").value("1.0.0"));
+        mvc.perform(get("/api/model")).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").exists());
+        mvc.perform(auth(get("/api/model"), token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.versao_modelo").value("1.0.0"));
+        mvc.perform(auth(get("/api/model-card"), token)).andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .string("# Model card"));
+        mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
+                .andExpect(jsonPath("$.paths['/api/analyses'].post.security[0].bearerAuth").isArray())
+                .andExpect(jsonPath("$.paths['/api/auth/login'].post.security").doesNotExist());
+        mvc.perform(options("/api/predict").header(HttpHeaders.ORIGIN, "http://localhost:5173")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:5173"));
+    }
+
+    @Test
+    void authenticatesAndEnforcesUserManagementPermissions() throws Exception {
+        var account = register("operator@example.com");
+        String token = login("operator@example.com", TEST_PASSWORD);
+        long id = account.get("user").get("id").asLong();
+        mvc.perform(json(post("/api/auth/register"), registration("operator@example.com")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.detail").exists());
+        mvc.perform(json(post("/api/auth/login"), credentials("operator@example.com", "incorrect")))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(auth(get("/api/users/me"), token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("operator@example.com"));
+        mvc.perform(auth(get("/api/users/{id}", id), token)).andExpect(status().isOk());
+        mvc.perform(auth(json(put("/api/users/{id}", id), "{\"name\":\"Novo nome\"}"), token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Novo nome"));
+        mvc.perform(auth(get("/api/users"), token)).andExpect(status().isForbidden());
+        mvc.perform(auth(delete("/api/users/{id}", id), token)).andExpect(status().isForbidden());
+
+        String admin = login("admin@example.com", TEST_PASSWORD);
+        mvc.perform(auth(get("/api/users"), admin)).andExpect(status().isOk());
+        mvc.perform(auth(delete("/api/users/{id}", id), admin)).andExpect(status().isNoContent());
+        mvc.perform(auth(get("/api/users/me"), token)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void preservesPredictionHistoryAcrossUpdatesAndDeletion() throws Exception {
+        JsonNode ownerAccount = register("owner@example.com");
+        String owner = ownerAccount.get("token").asText();
+        String other = register("other@example.com").get("token").asText();
+        String admin = login("admin@example.com", TEST_PASSWORD);
+        long ownerId = ownerAccount.get("user").get("id").asLong();
+        long id = body(mvc.perform(auth(json(post("/api/analyses"), CASE), owner))
+                .andExpect(status().isCreated()).andExpect(header().exists(HttpHeaders.LOCATION))
+                .andReturn()).get("id").asLong();
+
+        mvc.perform(auth(get("/api/analyses"), owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(id));
+        mvc.perform(auth(get("/api/analyses/{id}", id), other)).andExpect(status().isNotFound());
+        mvc.perform(auth(get("/api/analyses/{id}", id), admin)).andExpect(status().isOk());
+        mvc.perform(auth(post("/api/analyses/{id}/predictions", id), other)).andExpect(status().isNotFound());
+        long first = body(mvc.perform(auth(post("/api/analyses/{id}/predictions", id), owner))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.analysisId").value(id))
+                .andExpect(jsonPath("$.request.hora").value(1))
+                .andExpect(jsonPath("$.result.explanation.top_factors[0].feature").value("tipo_veiculo"))
+                .andReturn()).get("id").asLong();
+
+        String updated = CASE.replace("\"hora\":1", "\"hora\":2");
+        mvc.perform(auth(json(put("/api/analyses/{id}", id), updated), owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.request.hora").value(2));
+        mvc.perform(auth(post("/api/analyses/{id}/predictions", id), owner))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.request.hora").value(2));
+        mvc.perform(auth(get("/api/analyses/{id}/predictions", id), admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(auth(get("/api/predictions/{id}", first), other)).andExpect(status().isNotFound());
+        mvc.perform(auth(post("/api/predictions/{id}/review", first), other)).andExpect(status().isNotFound());
+        String requested = body(mvc.perform(auth(post("/api/predictions/{id}/review", first), owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.reviewRequestedAt").isString())
+                .andReturn()).get("reviewRequestedAt").asText();
+        mvc.perform(auth(post("/api/predictions/{id}/review", first), owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.reviewRequestedAt").value(requested));
+
+        mvc.perform(auth(delete("/api/analyses/{id}", id), owner)).andExpect(status().isNoContent());
+        mvc.perform(auth(get("/api/analyses/{id}", id), owner)).andExpect(status().isNotFound());
+        mvc.perform(auth(get("/api/predictions/{id}", first), owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.request.hora").value(1));
+        mvc.perform(auth(get("/api/predictions").param("risk", "alto")
+                        .param("userId", String.valueOf(ownerId)).param("from", "2000-01-01T00:00:00Z")
+                        .param("to", "2100-01-01T00:00:00Z"), admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(auth(get("/api/predictions").param("userId", String.valueOf(ownerId)), other))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void supportsOneStepPredictionAndRejectsInvalidOrUnavailableModelRequests() throws Exception {
+        String token = register("predict@example.com").get("token").asText();
+        mvc.perform(json(post("/api/predict"), CASE)).andExpect(status().isUnauthorized());
+        mvc.perform(auth(json(post("/api/predict"), CASE.replace("\"hora\":1", "\"hora\":24")), token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("hora"));
+        mvc.perform(auth(json(post("/api/predict"), CASE.replace("\"hora\":1", "\"hora\":1.5")), token))
+                .andExpect(status().isBadRequest());
+        mvc.perform(auth(json(post("/api/predict"), CASE), token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.probability").value(0.45));
+        mvc.perform(auth(get("/api/predictions"), token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].analysisId").isNumber());
+        model.response = null;
+        mvc.perform(auth(json(post("/api/predict"), CASE), token)).andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.detail").exists());
+        model.unavailable = true;
+        mvc.perform(auth(json(post("/api/predict"), CASE), token)).andExpect(status().isBadGateway());
+        mvc.perform(auth(get("/api/analyses"), token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+    }
+
+    private JsonNode register(String email) throws Exception {
+        return body(mvc.perform(json(post("/api/auth/register"), registration(email)))
+                .andExpect(status().isCreated()).andReturn());
+    }
+
+    private String login(String email, String password) throws Exception {
+        return body(mvc.perform(json(post("/api/auth/login"), credentials(email, password)))
+                .andExpect(status().isOk()).andReturn()).get("token").asText();
+    }
+
+    private String registration(String email) {
+        return mapper.writeValueAsString(Map.of("name", "Operador", "email", email, "password", TEST_PASSWORD));
+    }
+
+    private String credentials(String email, String password) {
+        return mapper.writeValueAsString(Map.of("email", email, "password", password));
+    }
+
+    private JsonNode body(MvcResult result) throws Exception {
+        return mapper.readTree(result.getResponse().getContentAsByteArray());
+    }
+
+    private MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String body) {
+        return request.contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder request, String token) {
+        return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+    }
+
+    @TestConfiguration
+    static class ModelFixture {
+        @Bean
+        @Primary
+        StubModel stubModel() {
+            return new StubModel();
+        }
+    }
+
+    static class StubModel extends AccidentClient {
+        private AccidentResponse response;
+        private boolean unavailable;
+
+        StubModel() {
+            super("http://localhost:8000");
+        }
+
+        @Override
+        public Map<String, Object> health() {
+            return Map.of("status", "ok", "model_version", "1.0.0");
+        }
+
+        @Override
+        public Map<String, Object> getModel() {
+            return Map.of("versao_modelo", "1.0.0");
+        }
+
+        @Override
+        public String getModelCard() {
+            return "# Model card";
+        }
+
+        @Override
+        public AccidentResponse predict(AccidentRequest request) {
+            if (unavailable) {
+                throw new ResourceAccessException("offline");
+            }
+            return response;
+        }
+    }
 }

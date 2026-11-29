@@ -30,6 +30,10 @@ public class Prediction {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "analysis_id", updatable = false)
+    private Analysis analysis;
+
     @Column(nullable = false, columnDefinition = "text")
     private String requestData;
 
@@ -47,4 +51,6 @@ public class Prediction {
 
     @Column(nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
+
+    private Instant reviewRequestedAt;
 }

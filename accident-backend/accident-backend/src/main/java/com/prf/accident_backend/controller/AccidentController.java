@@ -16,6 +16,7 @@ import com.prf.accident_backend.dto.AccidentResponse;
 import com.prf.accident_backend.service.AccidentService;
 import com.prf.accident_backend.service.PredictionService;
 
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -28,17 +29,14 @@ public class AccidentController {
     private final PredictionService predictionService;
 
     @PostMapping("/predict")
+    @Operation(summary = "Cadastra o caso e registra a primeira predição")
     public ResponseEntity<AccidentResponse> predict(
             @Valid @RequestBody AccidentRequest request,
             Principal principal) {
 
         AccidentResponse response = accidentService.predict(request);
 
-        if (principal != null) {
-            response = predictionService.predict(principal.getName(), request, response);
-        }
-
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(predictionService.predict(principal.getName(), request, response));
     }
 
     @GetMapping("/health")

@@ -1,20 +1,25 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+Category = Annotated[str, StringConstraints(min_length=1, max_length=120, pattern=r"\S")]
+Weekday = Literal[
+    "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"
+]
 
 
 class AccidentInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False, strict=True)
 
-    tipo_envolvido: str
-    tipo_veiculo: str | None = None
-    tipo_acidente: str
-    br: str
-    dia_semana: str
-    fase_dia: str
-    condicao_metereologica: str | None = None
-    tipo_pista: str
-    uso_solo: str
+    tipo_envolvido: Category
+    tipo_veiculo: Category | None = None
+    tipo_acidente: Category
+    br: str = Field(pattern=r"^(BR-[0-9]{1,3}|Outros)$")
+    dia_semana: Weekday
+    fase_dia: Category
+    condicao_metereologica: Category | None = None
+    tipo_pista: Category
+    uso_solo: Category
     faixa_etaria: Literal["0-17", "18-29", "30-44", "45-59", "60+"] | None = None
     hora: int = Field(ge=0, le=23)
     trecho_km: float = Field(ge=0)
