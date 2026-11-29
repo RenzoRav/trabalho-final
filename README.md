@@ -32,7 +32,7 @@ Pré-requisitos: **Java 21**, **Python 3.12 ou superior** e um **PostgreSQL** em
    [System.Security.Cryptography.RandomNumberGenerator]::Fill($jwtKey)
    $env:JWT_SECRET = [Convert]::ToBase64String($jwtKey)
 
-   Set-Location accident-backend\accident-backend
+   Set-Location accident-backend
    .\mvnw.cmd spring-boot:run
    ```
 
@@ -69,9 +69,9 @@ Envie `Authorization: Bearer <token>` nos endpoints protegidos. Em caso de entra
 
 ## Testes
 
-Execute `.\mvnw.cmd test` no diretório `accident-backend\accident-backend`. A suíte usa MockMvc, H2 em memória e um cliente de modelo simulado para verificar autenticação, autorização, validação, tratamento de falhas, CRUD e persistência do histórico. Para validar a integração com PostgreSQL e o modelo real, inicie os dois serviços e faça uma predição pelo Swagger. Consulte `GET /api/predictions` com o mesmo token para confirmar a gravação.
+Execute `.\mvnw.cmd test` no diretório `accident-backend`. A suíte usa MockMvc, H2 em memória e um cliente de modelo simulado para verificar autenticação, autorização, validação, tratamento de falhas, CRUD e persistência do histórico. Para validar a integração com PostgreSQL e o modelo real, inicie os dois serviços e faça uma predição pelo Swagger. Consulte `GET /api/predictions` com o mesmo token para confirmar a gravação.
 
 ## Fontes e uso de IA generativa
 
 - [Dados abertos de sinistros da PRF](https://www.gov.br/prf/pt-br/acesso-a-informacao/dados-abertos)
-- Dependências do backend em [pom.xml](accident-backend/accident-backend/pom.xml) e da API do modelo em [requirements.txt](api-accident-severity/requirements.txt).
+- Dependências do backend em [pom.xml](accident-backend/pom.xml) e da API do modelo em [requirements.txt](api-accident-severity/requirements.txt).
