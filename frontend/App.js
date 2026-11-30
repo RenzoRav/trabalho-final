@@ -1,5 +1,4 @@
 "use strict";
-/*Configuração*/
 const LS = {
   get(k, d) { try { return sessionStorage.getItem(k) ?? d; } catch (e) { return d; } },
   set(k, v) { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch (e) {} }
@@ -11,7 +10,6 @@ const isAdmin = () => S.user && S.user.role === "ADMIN";
 const fmtDate = d => d ? new Date(d).toLocaleString("pt-BR") : "—";
 const pct = p => (p * 100).toFixed(1).replace(".", ",") + "%";
 
-/* Esquema do formulário (valores de data_processed/metadados.json) */
 const OPT = {
   tipo_envolvido: ["Condutor", "Passageiro", "Pedestre", "Cavaleiro"],
   tipo_veiculo: ["Automóvel", "Bicicleta", "Caminhonete", "Caminhão", "Caminhão-trator", "Camioneta", "Micro-ônibus", "Motocicleta", "Motoneta", "Utilitário", "Ônibus", "Sem veículo", "Outros"],
@@ -28,7 +26,6 @@ const LBL = { tipo_envolvido: "Tipo de envolvido", tipo_veiculo: "Tipo de veícu
 const OPCIONAL = ["tipo_veiculo", "condicao_metereologica", "faixa_etaria"];
 const TRACADO = { aclive: "Aclive", curva: "Curva", declive: "Declive", em_obras: "Em obras", intersecao_de_vias: "Interseção de vias", ponte: "Ponte", reta: "Reta", retorno_regulamentado: "Retorno regulamentado", rotatoria: "Rotatória", viaduto: "Viaduto", outros: "Outros" };
 
-/* Camada de API (real ou demonstração) */
 class ApiError extends Error { constructor(m, status, errors) { super(m); this.status = status; this.errors = errors || []; } }
 const DB = { users: [{ id: 1, name: "Gestora Demo", email: "gestor@demo.com", role: "ADMIN", active: true, createdAt: new Date().toISOString() }, { id: 2, name: "Operador Demo", email: "operador@demo.com", role: "USER", active: true, createdAt: new Date().toISOString() }], preds: [], seq: 1 };
 function mockPredict(body, uid) {
@@ -48,7 +45,7 @@ async function mock(method, path, body) {
     else if (!usr) throw new ApiError("Credenciais inválidas.", 401);
     return { token: "demo", type: "Bearer", user: usr };
   }
-  if (p === "/api/predict") { const r = mockPredict(body, u.id); DB.preds.unshift(r); return r; }
+  if (p === "/api/predict") { const r = mockPredict(body, u.id); DB.preds.unshift(r); return r.result; }
   if (p === "/api/predictions") {
     let l = DB.preds.filter(x => isAdmin() || x.userId === u.id);
     if (q.get("userId")) l = l.filter(x => x.userId == q.get("userId"));
@@ -83,7 +80,6 @@ async function api(method, path, body) {
   return data;
 }
 
-/* Sessão e rotas */
 function saveSession(r) { S.token = r.token; S.user = r.user; LS.set("token", r.token); LS.set("user", JSON.stringify(r.user)); }
 function logout() { S.token = ""; S.user = null; LS.set("token", null); LS.set("user", null); location.hash = "#/login"; }
 const showErr = e => `<div class="err" role="alert">${esc(e.message)}${e.errors && e.errors.length ? "<ul>" + e.errors.map(x => `<li><b>${esc(x.field)}</b>: ${esc(x.message)}</li>`).join("") + "</ul>" : ""}</div>`;
@@ -107,7 +103,6 @@ async function route() {
 }
 addEventListener("hashchange", route);
 
-/* Login / cadastro */
 function viewLogin(app) {
   let mode = "login";
   const draw = (err) => {
@@ -132,7 +127,6 @@ function viewLogin(app) {
   draw();
 }
 
-/* Predição */
 function viewPredict(app) {
   const sel = k => `<label>${LBL[k]}${OPCIONAL.includes(k) ? ' <span class="h">(opcional)</span>' : ""}<select name="${k}" ${OPCIONAL.includes(k) ? "" : "required"}><option value="">${OPCIONAL.includes(k) ? "Não informado" : "Selecione"}</option>${OPT[k].map(o => `<option>${esc(o)}</option>`).join("")}</select></label>`;
   app.innerHTML = `<h1>Nova predição</h1><p class="sub">Descreva a pessoa envolvida e o local do sinistro. O sistema estima o risco de ferimento grave ou óbito.</p>
@@ -152,12 +146,21 @@ function viewPredict(app) {
     for (const k of Object.keys(TRACADO)) body["tracado_" + k] = f["tracado_" + k].checked ? 1 : 0;
     if (bad.length) { $("#msg").innerHTML = showErr({ message: "Corrija os campos abaixo.", errors: bad }); return; }
     const btn = f.querySelector(".btn"); btn.disabled = true; btn.textContent = "Calculando…";
-    try { const r = await api("POST", "/api/predict", body); location.hash = "#/result/" + r.id; }
+    try {
+      const r = await api("POST", "/api/predict", body);
+      let id = r.id;
+      if (id == null) {
+        const l = await api("GET", "/api/predictions");
+        const mine = l.filter(x => x.userId === S.user.id);
+        if (!mine.length) throw new ApiError("A predição foi feita, mas não foi possível localizá-la no histórico.", 0);
+        id = Math.max(...mine.map(x => x.id));
+      }
+      location.hash = "#/result/" + id;
+    }
     catch (e) { $("#msg").innerHTML = showErr(e); btn.disabled = false; btn.textContent = "Estimar risco"; }
   };
 }
 
-/* Resultado */
 const RISK = { baixo: ["Risco baixo", "Probabilidade abaixo do limiar de atenção. Siga o fluxo normal de atendimento."], medio: ["Risco médio", "Probabilidade acima do limiar de atenção. Vale reforçar a checagem de vítimas."], alto: ["Risco alto", "Probabilidade acima do limiar de alerta. Priorize o despacho e o resgate."] };
 function factorName(f) {
   const s = f.replace(/^(num|cat|bin|remainder)__/, "");
@@ -183,7 +186,6 @@ async function viewResult(app, id) {
   $("#rev").onclick = async ev => { ev.target.disabled = true; try { const n = await api("POST", `/api/predictions/${id}/review`); ev.target.textContent = "Revisão solicitada"; $("#msg").innerHTML = `<div class="ok">Pedido registrado em ${fmtDate(n.reviewRequestedAt)}.</div>`; } catch (er) { ev.target.disabled = false; $("#msg").innerHTML = showErr(er); } };
 }
 
-/* Histórico / Auditoria */
 async function viewHistory(app) {
   const adm = isAdmin(); let users = [];
   if (adm) try { users = await api("GET", "/api/users"); } catch (e) {}
@@ -210,7 +212,6 @@ async function viewHistory(app) {
   load();
 }
 
-/* Transparência */
 function md(t) {
   t = t.replace(/^---[\s\S]*?---\s*/, ""); let out = "", ul = false;
   for (const raw of t.split(/\r?\n/)) {
@@ -231,7 +232,6 @@ async function viewModel(app) {
   <div class="card md">${md(String(card))}</div>`;
 }
 
-/* Privacidade (conteúdo estático, baseado no README e no model card) */
 function viewPrivacy(app) {
   app.innerHTML = `<h1>Privacidade</h1><p class="sub">O que o sistema coleta, para quê, por quanto tempo e quem acessa.</p>
   <div class="card md"><h2>Dados da sua conta</h2><p>Nome, e-mail e senha. A senha é guardada com hash BCrypt, nunca em texto aberto. Servem apenas para identificar quem fez cada análise.</p>
@@ -243,7 +243,6 @@ function viewPrivacy(app) {
   <p class="mut"><i>Prazo de retenção, canal do encarregado (DPO) e prazo de resposta ao titular: a equipe de governança precisa definir e preencher aqui.</i></p></div>`;
 }
 
-/* Usuários (gestor) */
 async function viewUsers(app) {
   const l = await api("GET", "/api/users");
   app.innerHTML = `<h1>Usuários</h1><p class="sub">Altere nome e perfil ou desative contas. Contas desativadas não entram no sistema.</p><div id="msg"></div>
