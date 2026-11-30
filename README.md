@@ -75,4 +75,8 @@ Execute `.\mvnw.cmd test` no diretório `accident-backend`. A suíte usa MockMvc
 
 - [Dados abertos de sinistros da PRF](https://www.gov.br/prf/pt-br/acesso-a-informacao/dados-abertos)
 - Dependências do backend em [pom.xml](accident-backend/pom.xml) e da API do modelo em [requirements.txt](api-accident-severity/requirements.txt).
+<<<<<<< HEAD
 - O ChatGPT Codex foi usado na implementação e revisão do backend, na documentação e nos testes de endpoints.
+=======
+- Nesta etapa de integração, o ChatGPT Codex foi usado para revisão e testes.
+>>>>>>> 4e770654f46190e3b85af4896dd509ea6d27c1d3
