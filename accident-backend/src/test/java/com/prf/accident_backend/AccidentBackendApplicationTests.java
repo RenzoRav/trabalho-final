@@ -1,5 +1,6 @@
 package com.prf.accident_backend;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
@@ -9,6 +10,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.io.IOException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
@@ -23,7 +27,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -31,14 +34,14 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import org.springframework.web.client.ResourceAccessException;
 
-import com.prf.accident_backend.client.AccidentClient;
-import com.prf.accident_backend.dto.AccidentRequest;
 import com.prf.accident_backend.dto.AccidentResponse;
 import com.prf.accident_backend.dto.Contribution;
 import com.prf.accident_backend.dto.LocalExplanation;
 
+import feign.Client;
+import feign.Request;
+import feign.Response;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -48,6 +51,7 @@ import tools.jackson.databind.json.JsonMapper;
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "admin.email=admin@example.com",
+        "python.api.url=http://model.test:8765",
         "app.cors.allowed-origins=http://localhost:5173"
 })
 @AutoConfigureMockMvc
@@ -88,6 +92,7 @@ class AccidentBackendApplicationTests {
         model.response = new AccidentResponse("1.0.0", "svc", 0.45,
                 1, "grave_ou_obito", "alto", 0.06, 0.12, explanation);
         model.unavailable = false;
+        model.predictionStatus = 200;
     }
 
     @Test
@@ -195,11 +200,15 @@ class AccidentBackendApplicationTests {
                 .andExpect(status().isBadRequest());
         mvc.perform(auth(json(post("/api/predict"), CASE), token)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.probability").value(0.45));
+        assertEquals("Automóvel", model.predictionPayload.path("tipo_veiculo").asString());
+        assertEquals(1, model.predictionPayload.path("hora").asInt());
         mvc.perform(auth(get("/api/predictions"), token)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].analysisId").isNumber());
         model.response = null;
         mvc.perform(auth(json(post("/api/predict"), CASE), token)).andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.detail").exists());
+        model.predictionStatus = 503;
+        mvc.perform(auth(json(post("/api/predict"), CASE), token)).andExpect(status().isBadGateway());
         model.unavailable = true;
         mvc.perform(auth(json(post("/api/predict"), CASE), token)).andExpect(status().isBadGateway());
         mvc.perform(auth(get("/api/analyses"), token)).andExpect(status().isOk())
@@ -239,41 +248,52 @@ class AccidentBackendApplicationTests {
     @TestConfiguration
     static class ModelFixture {
         @Bean
-        @Primary
-        StubModel stubModel() {
-            return new StubModel();
+        StubModel stubModel(JsonMapper mapper) {
+            return new StubModel(mapper);
         }
     }
 
-    static class StubModel extends AccidentClient {
+    static class StubModel implements Client {
+        private final JsonMapper mapper;
         private AccidentResponse response;
         private boolean unavailable;
+        private int predictionStatus;
+        private JsonNode predictionPayload;
 
-        StubModel() {
-            super("http://localhost:8000");
+        StubModel(JsonMapper mapper) {
+            this.mapper = mapper;
         }
 
         @Override
-        public Map<String, Object> health() {
-            return Map.of("status", "ok", "model_version", "1.0.0");
-        }
-
-        @Override
-        public Map<String, Object> getModel() {
-            return Map.of("versao_modelo", "1.0.0");
-        }
-
-        @Override
-        public String getModelCard() {
-            return "# Model card";
-        }
-
-        @Override
-        public AccidentResponse predict(AccidentRequest request) {
+        public Response execute(Request request, Request.Options options) throws IOException {
             if (unavailable) {
-                throw new ResourceAccessException("offline");
+                throw new IOException("offline");
             }
-            return response;
+            URI uri = URI.create(request.url());
+            assertEquals("model.test:8765", uri.getAuthority());
+            assertEquals(5000, options.connectTimeoutMillis());
+            assertEquals(120000, options.readTimeoutMillis());
+
+            return switch (request.httpMethod().name() + " " + uri.getPath()) {
+                case "GET /health" -> json(request, 200, Map.of("status", "ok", "model_version", "1.0.0"));
+                case "GET /model" -> json(request, 200, Map.of("versao_modelo", "1.0.0"));
+                case "GET /model-card" -> reply(request, 200, "text/plain; charset=utf-8",
+                        "# Model card".getBytes(StandardCharsets.UTF_8));
+                case "POST /predict" -> {
+                    predictionPayload = mapper.readTree(request.body());
+                    yield json(request, predictionStatus, response);
+                }
+                default -> throw new AssertionError("Unexpected request to the model: " + request);
+            };
+        }
+
+        private Response json(Request request, int status, Object value) {
+            return reply(request, status, MediaType.APPLICATION_JSON_VALUE, mapper.writeValueAsBytes(value));
+        }
+
+        private Response reply(Request request, int status, String contentType, byte[] body) {
+            return Response.builder().request(request).status(status).reason("")
+                    .headers(Map.of(HttpHeaders.CONTENT_TYPE, List.of(contentType))).body(body).build();
         }
     }
 }

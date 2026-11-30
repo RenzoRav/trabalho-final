@@ -4,12 +4,13 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClientException;
 
 import com.prf.accident_backend.client.AccidentClient;
 import com.prf.accident_backend.dto.AccidentRequest;
 import com.prf.accident_backend.dto.AccidentResponse;
 import com.prf.accident_backend.exception.PythonApiException;
+
+import feign.FeignException;
 
 @Service
 public class AccidentService {
@@ -39,7 +40,7 @@ public class AccidentService {
     private <T> T execute(Supplier<T> action) {
         try {
             return action.get();
-        } catch (RestClientException e) {
+        } catch (FeignException e) {
             throw new PythonApiException(
                     "Erro na comunicação com a API Python.", e
             );
