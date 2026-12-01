@@ -240,7 +240,7 @@ function viewPrivacy(app) {
   <h2>O que fica registrado</h2><p>Cada predição guarda a entrada, a saída, a versão do modelo, o usuário e a data e hora. Excluir um caso é uma exclusão lógica: o histórico é preservado para auditoria.</p>
   <h2>Quem acessa</h2><ul><li><b>Operador:</b> vê apenas os próprios casos e predições.</li><li><b>Gestor/auditor:</b> vê o histórico geral, os pedidos de revisão e gerencia usuários.</li></ul>
   <h2>Seus direitos</h2><p>Você pode pedir revisão humana de qualquer resultado pelo botão na tela de resultado. O gestor analisa os pedidos na auditoria.</p>
-  <p class="mut"><i>Prazo de retenção, canal do encarregado (DPO) e prazo de resposta ao titular: a equipe de governança precisa definir e preencher aqui.</i></p></div>`;
+  <h2>Por quanto tempo guardamos</h2><ul><li><b>Predições e casos:</b> 2 anos. Depois disso são anonimizados (sem vínculo com o usuário e com a data reduzida a mês/ano).</li><li><b>Contas desativadas:</b> 6 meses. Depois disso o nome e o e-mail são anonimizados.</li><li><b>Registros de acesso:</b> 6 meses (Marco Civil da Internet, art. 15).</li></ul><h2>Encarregado de dados (DPO) e prazo de resposta</h2><p>Pedidos de acesso, correção, eliminação ou revisão feitos por quem não usa o sistema vão ao encarregado de dados da PRF, pela ouvidoria (Fala.BR). A resposta sai em até 15 dias (LGPD, art. 19). Pedidos de revisão feitos pelo botão do sistema são analisados pelo gestor da central.</p></div>`;
 }
 
 async function viewUsers(app) {
