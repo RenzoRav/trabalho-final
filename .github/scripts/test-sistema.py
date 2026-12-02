@@ -1,3 +1,4 @@
+from shutil import which
 from urllib.parse import urlsplit
 from playwright.sync_api import expect, sync_playwright
 
@@ -42,7 +43,7 @@ with sync_playwright() as pw:
         "name":"Outro operador", "email":"other@example.com", "password":PASSWORD
     }).json()["token"]
 
-    browser = pw.chromium.launch()
+    browser = pw.chromium.launch(executable_path=which("google-chrome"))
     page = browser.new_page()
     page.set_default_timeout(15000)
     errors = []
