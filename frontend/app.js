@@ -24,7 +24,22 @@ const OPT = {
 };
 const LBL = { tipo_envolvido: "Tipo de envolvido", tipo_veiculo: "Tipo de veículo", tipo_acidente: "Tipo de sinistro", br: "Rodovia", dia_semana: "Dia da semana", fase_dia: "Fase do dia", condicao_metereologica: "Condição meteorológica", tipo_pista: "Tipo de pista", uso_solo: "Uso do solo (área urbana)", faixa_etaria: "Faixa etária" };
 const OPCIONAL = ["tipo_veiculo", "condicao_metereologica", "faixa_etaria"];
-const TRACADO = { aclive: "Aclive", curva: "Curva", declive: "Declive", em_obras: "Em obras", intersecao_de_vias: "Interseção de vias", ponte: "Ponte", reta: "Reta", retorno_regulamentado: "Retorno regulamentado", rotatoria: "Rotatória", viaduto: "Viaduto", outros: "Outros" };
+const TRACADO = { aclive: "Subida", curva: "Curva", declive: "Descida", em_obras: "Em obras", intersecao_de_vias: "Interseção de vias", ponte: "Ponte", reta: "Reta", retorno_regulamentado: "Retorno regulamentado", rotatoria: "Rotatória", viaduto: "Viaduto", outros: "Outros" };
+
+// Horas aceitas em cada fase do dia. As mesmas regras estão no AccidentRequest.java.
+const HORAS_FASE = { "Amanhecer": h => h >= 3 && h <= 7, "Pleno dia": h => h >= 5 && h <= 18, "Anoitecer": h => h >= 16 && h <= 19, "Plena Noite": h => h >= 17 || h <= 5 };
+const DICA_FASE = { "Amanhecer": "das 3h às 7h", "Pleno dia": "das 5h às 18h", "Anoitecer": "das 16h às 19h", "Plena Noite": "das 17h às 5h" };
+function incoerencias(b) {
+  const bad = [], semVeiculo = b.tipo_veiculo === "Sem veículo", aPe = ["Pedestre", "Cavaleiro"].includes(b.tipo_envolvido);
+  if (Number.isInteger(b.hora) && b.hora >= 0 && b.hora <= 23 && HORAS_FASE[b.fase_dia] && !HORAS_FASE[b.fase_dia](b.hora)) bad.push({ field: LBL.fase_dia, message: `"${b.fase_dia}" não combina com ${b.hora}h (use ${DICA_FASE[b.fase_dia]}).` });
+  if (b.tipo_envolvido && b.tipo_veiculo && aPe !== semVeiculo) bad.push({ field: LBL.tipo_veiculo, message: aPe ? `${b.tipo_envolvido} deve usar "Sem veículo".` : `${b.tipo_envolvido} precisa estar em um veículo.` });
+  if ((aPe || semVeiculo) && b.idade_veiculo != null) bad.push({ field: "Idade do veículo", message: "deixe em branco para quem está sem veículo." });
+  if (b.fase_dia === "Plena Noite" && b.condicao_metereologica === "Sol") bad.push({ field: LBL.condicao_metereologica, message: '"Sol" não combina com Plena Noite (use "Céu Claro").' });
+  if (!Object.keys(TRACADO).some(k => b["tracado_" + k])) bad.push({ field: "Traçado da via", message: "marque ao menos uma opção." });
+  if (b.tracado_reta && b.tracado_curva) bad.push({ field: "Traçado da via", message: "escolha Reta ou Curva, não as duas." });
+  if (b.tracado_aclive && b.tracado_declive) bad.push({ field: "Traçado da via", message: "escolha Subida ou Descida, não as duas." });
+  return bad;
+}
 
 class ApiError extends Error { constructor(m, status, errors) { super(m); this.status = status; this.errors = errors || []; } }
 const DB = { users: [{ id: 1, name: "Gestora Demo", email: "gestor@demo.com", role: "ADMIN", active: true, createdAt: new Date().toISOString() }, { id: 2, name: "Operador Demo", email: "operador@demo.com", role: "USER", active: true, createdAt: new Date().toISOString() }], preds: [], seq: 1 };
@@ -131,10 +146,10 @@ function viewPredict(app) {
   const sel = k => `<label>${LBL[k]}${OPCIONAL.includes(k) ? ' <span class="h">(opcional)</span>' : ""}<select name="${k}" ${OPCIONAL.includes(k) ? "" : "required"}><option value="">${OPCIONAL.includes(k) ? "Não informado" : "Selecione"}</option>${OPT[k].map(o => `<option>${esc(o)}</option>`).join("")}</select></label>`;
   app.innerHTML = `<h1>Nova predição</h1><p class="sub">Descreva a pessoa envolvida e o local do sinistro. O sistema estima o risco de ferimento grave ou óbito.</p>
   <form id="f" class="card" novalidate><h2>Pessoa e veículo</h2><div class="grid">${["tipo_envolvido", "faixa_etaria", "tipo_veiculo"].map(sel).join("")}
-  <label>Idade do veículo (anos) <span class="h">(opcional)</span><input name="idade_veiculo" type="number" min="0" step="1"></label></div>
-  <fieldset><legend>Sinistro</legend><div class="grid">${["tipo_acidente", "br"].map(sel).join("")}<label>Quilômetro do trecho<input name="trecho_km" type="number" min="0" max="650" step="0.1" required></label>${["dia_semana"].map(sel).join("")}
+  <label>Idade do veículo (anos) <span class="h">(opcional)</span><input name="idade_veiculo" type="number" min="0" max="76" step="1"></label></div>
+  <fieldset><legend>Sinistro</legend><div class="grid">${["tipo_acidente", "br"].map(sel).join("")}<label>Quilômetro <span class="h">(usamos só o trecho de 10 km)</span><input name="trecho_km" type="number" min="0" max="659.9" step="0.1" required></label>${["dia_semana"].map(sel).join("")}
   <label>Hora (0 a 23)<input name="hora" type="number" min="0" max="23" step="1" required></label>${["fase_dia", "condicao_metereologica", "tipo_pista", "uso_solo"].map(sel).join("")}</div></fieldset>
-  <fieldset><legend>Traçado da via (marque todos que se aplicam)</legend><div class="grid">${Object.entries(TRACADO).map(([k, t]) => `<label class="chk"><input type="checkbox" name="tracado_${k}">${t}</label>`).join("")}</div></fieldset>
+  <fieldset><legend>Traçado da via (marque ao menos um)</legend><div class="grid">${Object.entries(TRACADO).map(([k, t]) => `<label class="chk"><input type="checkbox" name="tracado_${k}">${t}</label>`).join("")}</div></fieldset>
   <div id="msg"></div><div class="sp"></div><button class="btn">Estimar risco</button></form>`;
   $("#f").onsubmit = async ev => {
     ev.preventDefault(); const f = ev.target, body = {}, bad = [];
@@ -142,8 +157,11 @@ function viewPredict(app) {
     for (const k of ["hora", "trecho_km"]) { const v = f[k].value; if (v === "") bad.push({ field: k === "hora" ? "Hora" : "Quilômetro", message: "campo obrigatório." }); else body[k] = Number(v); }
     if (body.hora != null && (body.hora < 0 || body.hora > 23 || !Number.isInteger(body.hora))) bad.push({ field: "Hora", message: "use um número inteiro de 0 a 23." });
     if (body.trecho_km != null && body.trecho_km < 0) bad.push({ field: "Quilômetro", message: "não pode ser negativo." });
-    if (f.idade_veiculo.value !== "") { body.idade_veiculo = Number(f.idade_veiculo.value); if (body.idade_veiculo < 0) bad.push({ field: "Idade do veículo", message: "não pode ser negativa." }); }
+    if (body.trecho_km >= 660) bad.push({ field: "Quilômetro", message: "o máximo é 659,9." });
+    if (body.trecho_km != null) body.trecho_km = Math.floor(body.trecho_km / 10) * 10;
+    if (f.idade_veiculo.value !== "") { body.idade_veiculo = Number(f.idade_veiculo.value); if (body.idade_veiculo < 0) bad.push({ field: "Idade do veículo", message: "não pode ser negativa." }); if (body.idade_veiculo > 76) bad.push({ field: "Idade do veículo", message: "o máximo é 76 anos." }); }
     for (const k of Object.keys(TRACADO)) body["tracado_" + k] = f["tracado_" + k].checked ? 1 : 0;
+    bad.push(...incoerencias(body));
     if (bad.length) { $("#msg").innerHTML = showErr({ message: "Corrija os campos abaixo.", errors: bad }); return; }
     const btn = f.querySelector(".btn"); btn.disabled = true; btn.textContent = "Calculando…";
     try {
@@ -169,6 +187,15 @@ function factorName(f) {
   if (s.startsWith("tracado_")) return "Traçado: " + (TRACADO[s.slice(8)] || s.slice(8)).toLowerCase();
   return ({ hora: "Hora do dia", trecho_km: "Quilômetro do trecho", idade_veiculo: "Idade do veículo" })[s] || s.replace(/_/g, " ");
 }
+function factorText(f, req) {
+  const v = req[f];
+  if (OPT[f]) return LBL[f] + ": " + (v ?? "não informado");
+  if (f.startsWith("tracado_")) return factorName(f) + (v ? " (sim)" : " (não)");
+  if (f === "hora") return `Hora do dia: ${v}h`;
+  if (f === "trecho_km") return `Trecho: km ${v} a ${v + 9}`;
+  if (f === "idade_veiculo") return "Idade do veículo: " + (v == null ? "não informada" : v + " anos");
+  return factorName(f);
+}
 async function viewResult(app, id) {
   const p = await api("GET", "/api/predictions/" + id), r = p.result, e = r.explanation || { top_factors: [] };
   const max = Math.max(...e.top_factors.map(x => Math.abs(x.contribution)), 0.0001), top = Math.max(r.high_threshold * 2, r.probability * 1.15, 0.25);
@@ -178,10 +205,10 @@ async function viewResult(app, id) {
   <div class="card"><div class="row"><span class="tag t-${esc(r.risk)} big">${rv[0]}</span><span class="big">${pct(r.probability)}</span><span class="mut">de chance estimada de ferimento grave ou óbito</span></div><p>${rv[1]}</p>
   <div class="road" role="img" aria-label="Posição da probabilidade entre as faixas de risco"><i></i><div class="z z1" style="width:${pos(r.medium_threshold)}%"></div><div class="z z2" style="left:${pos(r.medium_threshold)}%;width:${pos(r.high_threshold) - pos(r.medium_threshold)}%"></div><div class="z z3" style="left:${pos(r.high_threshold)}%;right:0"></div>
   <div class="pin" style="left:${pos(r.probability)}%">${pct(r.probability)}</div><span class="lim" style="left:${pos(r.medium_threshold)}%">médio ${pct(r.medium_threshold)}</span><span class="lim" style="left:${pos(r.high_threshold)}%;top:62px">alto ${pct(r.high_threshold)}</span></div></div>
-  <div class="card"><h2>O que mais pesou nesta estimativa</h2>${e.top_factors.length ? e.top_factors.map(x => `<div class="fac ${x.direction === "aumenta" ? "up" : "dn"}"><span>${esc(factorName(x.feature))}</span><div class="fb"><b style="${x.direction === "aumenta" ? "left:50%" : "right:50%"};width:${Math.abs(x.contribution) / max * 50}%"></b></div><span class="mut">${x.direction === "aumenta" ? "aumenta o risco" : "reduz o risco"}</span></div>`).join("") : '<p class="mut">Sem explicação disponível.</p>'}<p class="mut" style="font-size:13px">Método: ${esc(e.method || "—")}. Os fatores mostram associações do modelo com os dados históricos, não causas.</p></div>
+  <div class="card"><h2>O que mais pesou nesta estimativa</h2>${e.top_factors.length ? e.top_factors.map(x => `<div class="fac ${x.direction === "aumenta" ? "up" : "dn"}"><span>${esc(factorText(x.feature, p.request))}</span><div class="fb"><b style="${x.direction === "aumenta" ? "left:50%" : "right:50%"};width:${Math.abs(x.contribution) / max * 50}%"></b></div><span class="mut">${x.direction === "aumenta" ? "aumenta o risco" : "reduz o risco"}</span></div>`).join("") : '<p class="mut">Sem explicação disponível.</p>'}<p class="mut" style="font-size:13px">Método: ${esc(e.method || "—")}. Os fatores mostram associações do modelo com os dados históricos, não causas.</p></div>
   <div class="warn"><b>Apoio à decisão.</b> Esta é uma estimativa estatística feita com dados do Piauí. Ela não substitui o julgamento da equipe nem o protocolo de atendimento. Se discordar do resultado, peça revisão humana.</div><div class="sp"></div>
   <div class="row" id="act"><button class="btn" id="rev" ${p.reviewRequestedAt ? "disabled" : ""}>${p.reviewRequestedAt ? "Revisão solicitada" : "Solicitar revisão humana"}</button><a class="btn sec" href="#/predict">Nova predição</a><a class="btn sec" href="#/history">Ver histórico</a></div><div id="msg"></div>
-  <details><summary>Dados informados</summary><div class="grid" style="margin-top:8px">${Object.entries(p.request).map(([k, v]) => `<div><span class="mut">${esc(LBL[k] || k.replace(/_/g, " "))}</span><br>${esc(v)}</div>`).join("")}</div></details>`;
+  <details><summary>Dados informados</summary><div class="grid" style="margin-top:8px">${Object.entries(p.request).map(([k, v]) => `<div><span class="mut">${esc(LBL[k] || factorName(k))}</span><br>${esc(v)}</div>`).join("")}</div></details>`;
   if (p.reviewRequestedAt) $("#msg").innerHTML = `<div class="ok">Pedido registrado em ${fmtDate(p.reviewRequestedAt)}. O gestor verá a marcação na auditoria.</div>`;
   $("#rev").onclick = async ev => { ev.target.disabled = true; try { const n = await api("POST", `/api/predictions/${id}/review`); ev.target.textContent = "Revisão solicitada"; $("#msg").innerHTML = `<div class="ok">Pedido registrado em ${fmtDate(n.reviewRequestedAt)}.</div>`; } catch (er) { ev.target.disabled = false; $("#msg").innerHTML = showErr(er); } };
 }
@@ -240,7 +267,7 @@ function viewPrivacy(app) {
   <h2>O que fica registrado</h2><p>Cada predição guarda a entrada, a saída, a versão do modelo, o usuário e a data e hora. Excluir um caso é uma exclusão lógica: o histórico é preservado para auditoria.</p>
   <h2>Quem acessa</h2><ul><li><b>Operador:</b> vê apenas os próprios casos e predições.</li><li><b>Gestor/auditor:</b> vê o histórico geral, os pedidos de revisão e gerencia usuários.</li></ul>
   <h2>Seus direitos</h2><p>Você pode pedir revisão humana de qualquer resultado pelo botão na tela de resultado. O gestor analisa os pedidos na auditoria.</p>
-  <h2>Por quanto tempo guardamos</h2><ul><li><b>Predições e casos:</b> 2 anos. Depois disso são anonimizados (sem vínculo com o usuário e com a data reduzida a mês/ano).</li><li><b>Contas desativadas:</b> 6 meses. Depois disso o nome e o e-mail são anonimizados.</li><li><b>Registros de acesso:</b> 6 meses (Marco Civil da Internet, art. 15).</li></ul><h2>Encarregado de dados (DPO) e prazo de resposta</h2><p>Pedidos de acesso, correção, eliminação ou revisão feitos por quem não usa o sistema vão ao encarregado de dados da PRF, pela ouvidoria (Fala.BR). A resposta sai em até 15 dias (LGPD, art. 19). Pedidos de revisão feitos pelo botão do sistema são analisados pelo gestor da central.</p></div>`;
+  <h2>Por quanto tempo guardamos</h2><p>Este é um protótipo acadêmico: <b>ainda não há exclusão nem anonimização automática</b>. A política prevista para o uso real é:</p><ul><li><b>Predições e casos:</b> 2 anos e depois anonimização.</li><li><b>Contas desativadas:</b> 6 meses e depois anonimização do nome e do e-mail.</li><li><b>Registros de acesso:</b> 6 meses, quando forem implementados.</li></ul><h2>Encarregado de dados (DPO) e prazo de resposta</h2><p>No uso real, os pedidos de quem não usa o sistema iriam ao encarregado de dados do órgão, com resposta prevista em até 15 dias. No protótipo, o botão de revisão registra o pedido, que aparece para o gestor na auditoria.</p></div>`;
 }
 
 async function viewUsers(app) {

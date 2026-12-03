@@ -215,6 +215,57 @@ class AccidentBackendApplicationTests {
                 .andExpect(jsonPath("$.length()").value(1));
     }
 
+    @Test
+    void rejectsIncoherentCombinations() throws Exception {
+        String token = register("coherence@example.com").get("token").asText();
+        mvc.perform(auth(json(post("/api/predict"), CASE.replace("\"hora\":1", "\"hora\":23")
+                        .replace("Plena Noite", "Amanhecer")), token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("faseDiaCoerenteComHora"));
+        mvc.perform(auth(json(post("/api/predict"), CASE.replace("Condutor", "Pedestre")
+                        .replace("\"idade_veiculo\":28", "\"idade_veiculo\":null")), token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("veiculoCoerenteComEnvolvido"));
+        mvc.perform(auth(json(post("/api/predict"), CASE.replace("Automóvel", "Sem veículo")
+                        .replace("\"idade_veiculo\":28", "\"idade_veiculo\":null")), token))
+                .andExpect(status().isBadRequest());
+        mvc.perform(auth(json(post("/api/predict"), CASE.replace("Condutor", "Pedestre")
+                        .replace("Automóvel", "Sem veículo").replace("\"idade_veiculo\":28", "\"idade_veiculo\":null")), token))
+                .andExpect(status().isOk());
+        for (String valid : new String[] {"3|Amanhecer", "18|Pleno dia", "19|Anoitecer", "17|Plena Noite", "5|Plena Noite"}) {
+            String[] parts = valid.split("\\|");
+            mvc.perform(auth(json(post("/api/predict"), CASE.replace("\"hora\":1", "\"hora\":" + parts[0])
+                            .replace("Plena Noite", parts[1])), token))
+                    .andExpect(status().isOk());
+        }
+
+        String walking = CASE.replace("Condutor", "Pedestre").replace("Automóvel", "Sem veículo");
+        rejects(token, walking, "idadeVeiculoCoerente");
+        rejects(token, CASE.replace("Nublado", "Sol"), "climaCoerenteComFase");
+        rejects(token, CASE.replace("\"tracado_reta\":1", "\"tracado_reta\":0"), "tracadoInformado");
+        rejects(token, CASE.replace("\"tracado_curva\":0", "\"tracado_curva\":1"), "tracadoCoerente");
+        rejects(token, CASE.replace("\"tracado_aclive\":0", "\"tracado_aclive\":1")
+                .replace("\"tracado_declive\":0", "\"tracado_declive\":1"), "tracadoCoerente");
+        rejects(token, CASE.replace("\"idade_veiculo\":28", "\"idade_veiculo\":77"), "idade_veiculo");
+        rejects(token, CASE.replace("\"trecho_km\":410", "\"trecho_km\":660"), "trecho_km");
+        rejects(token, CASE.replace("\"trecho_km\":410", "\"trecho_km\":-1"), "trecho_km");
+
+        mvc.perform(auth(json(post("/api/predict"), CASE.replace("\"trecho_km\":410", "\"trecho_km\":339.1")
+                        .replace("Nublado", "Sol").replace("\"hora\":1", "\"hora\":17")
+                        .replace("Plena Noite", "Anoitecer")), token))
+                .andExpect(status().isOk());
+        assertEquals(330.0, model.predictionPayload.path("trecho_km").asDouble());
+        mvc.perform(auth(get("/api/predictions"), token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].request.trecho_km").value(330.0));
+    }
+
+    private void rejects(String token, String body, String field) throws Exception {
+        mvc.perform(auth(json(post("/api/predict"), body), token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value(field));
+    }
+
     private JsonNode register(String email) throws Exception {
         return body(mvc.perform(json(post("/api/auth/register"), registration(email)))
                 .andExpect(status().isCreated()).andReturn());

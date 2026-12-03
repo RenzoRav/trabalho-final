@@ -168,7 +168,7 @@ Porcentagem de pessoas **únicas** (k = 1) na base, para cada combinação de qu
 | Medida | Atributo | Princípio LGPD (art. 6º) |
 |---|---|---|
 | **Remoção** | `pesid`, `id_veiculo`, `latitude`, `longitude`, `data_inversa`, `municipio`, `marca`, `sexo`, `sentido_via`, `causa_acidente`, colunas de vazamento, administrativas e constantes | Necessidade (III), finalidade (I) |
-| **Generalização** | `idade` → `faixa_etaria` (5 faixas); `horario` → `hora`; `km` → `trecho_km` (10 km); `ano_fabricacao` → `idade_veiculo` | Necessidade (III), segurança (VII) |
+| **Generalização** | `idade` → `faixa_etaria` (5 faixas); `horario` → `hora`; `km` → `trecho_km` (10 km, na ETL e também na entrada da API, antes de gravar); `ano_fabricacao` → `idade_veiculo` | Necessidade (III), segurança (VII) |
 | **Agrupamento em faixas e categorias** | Faixas etárias; categorias com < 30 pessoas → "Outros" (`tipo_veiculo`, `tipo_acidente`, `br`, `condicao_metereologica`, traçado) | Necessidade (III), segurança (VII) |
 | **Pseudonimização** | `id` (sinistro) mantido só como chave de agrupamento, fora das features, da API e do banco do sistema | Segurança (VII), prevenção (VIII) |
 | **Minimização na coleta** | O formulário do sistema não tem campos de nome, CPF, placa nem texto livre, e a tela de Privacidade orienta a não informar esses dados | Necessidade (III), transparência (VI) |
@@ -203,9 +203,9 @@ Porcentagem de pessoas **únicas** (k = 1) na base, para cada combinação de qu
 | # | Dimensão | Regra | ETL | API (Spring) | API (Python) |
 |---|---|---|---|---|---|
 | Q1 | Acurácia | Idade entre 0 e 100 (na API: faixa etária na lista válida) | ✅ | ✅ `@Pattern` | ✅ `Literal` |
-| Q2 | Acurácia | Ano de fabricação entre 1950 e o ano do acidente → idade do veículo ≥ 0 | ✅ | ✅ `@PositiveOrZero` | ✅ `ge=0` |
+| Q2 | Acurácia | Ano de fabricação entre 1950 e o ano do acidente → idade do veículo de 0 a 76 | ✅ | ✅ `@PositiveOrZero @DecimalMax` | ✅ `ge=0` |
 | Q3 | Acurácia | Hora no formato válido → hora inteira de 0 a 23 | ✅ | ✅ `@Min(0) @Max(23)` | ✅ `ge=0, le=23` |
-| Q4 | Acurácia | km ≥ 0 | ✅ | ✅ `@PositiveOrZero` | ✅ `ge=0` |
+| Q4 | Acurácia | km ≥ 0 (na API, também < 660) | ✅ | ✅ `@PositiveOrZero @DecimalMax` | ✅ `ge=0` |
 | Q5 | Acurácia | Rodovia no padrão `BR-nnn` ou "Outros" | ✅ | ✅ `@Pattern` | ✅ `pattern` |
 | Q6 | Acurácia | Dia da semana na lista válida | ✅ | ✅ `@Pattern` | ✅ `Literal` |
 | Q7 | Acurácia | Traçado só 0 ou 1 | ✅ | ✅ `@Min(0) @Max(1)` | ✅ `ge=0, le=1` |
@@ -214,7 +214,7 @@ Porcentagem de pessoas **únicas** (k = 1) na base, para cada combinação de qu
 | Q10 | Completude | Campos obrigatórios: envolvido, tipo de acidente, rodovia, dia, fase, pista, uso do solo, hora, km, traçados | ✅ | ✅ | ✅ |
 | Q11 | Completude | Opcionais (veículo, clima, faixa etária, idade do veículo) podem faltar e são imputados no pipeline | ✅ | ✅ | ✅ |
 | Q12 | Consistência | Condutor com 14 anos ou mais | ✅ | — (a API recebe faixa, não idade) | — |
-| Q13 | Consistência | Pedestre/cavaleiro → tipo de veículo "Sem veículo" | ✅ | ⚠️ não verificado | ⚠️ não verificado |
+| Q13 | Consistência | Pedestre/cavaleiro → tipo de veículo "Sem veículo"; condutor/passageiro → em um veículo | ✅ | ✅ `@AssertTrue` | — (o Spring barra antes) |
 | Q14 | Consistência | Ausência de informação sempre como nulo (sem "Ignorado"/"Não Informado") | ✅ | ⚠️ aceita qualquer texto | ⚠️ aceita qualquer texto |
 | Q15 | Consistência | Esquema idêntico entre os arquivos anuais | ✅ `assert` | — | — |
 | Q16 | Consistência | Uma linha por pessoa (`pesid` único) | ✅ `assert` | — | — |
@@ -222,10 +222,14 @@ Porcentagem de pessoas **únicas** (k = 1) na base, para cada combinação de qu
 | Q18 | Tempestividade | Ano do acidente entre 2022 e o ano atual; data dentro do ano do arquivo | ✅ | — | — |
 | Q19 | Tempestividade | Registro da defasagem do dado mais recente (27 dias na última execução) | ✅ | — | — |
 | Q20 | Tempestividade | Toda predição registra data/hora e versão do modelo | — | ✅ | ✅ |
+| Q21 | Consistência | Fase do dia compatível com a hora (Amanhecer 3–7h, Pleno dia 5–18h, Anoitecer 16–19h, Plena Noite 17–5h) | ⚠️ não aplicada: 131 registros (0,9%) fora da regra no treino | ✅ `@AssertTrue` | — (o Spring barra antes) |
+| Q22 | Consistência | "Sol" não ocorre em Plena Noite | ⚠️ não aplicada: 2 registros | ✅ `@AssertTrue` | — |
+| Q23 | Consistência | Traçado: ao menos um valor; nunca reta + curva nem subida + descida | Sem violações na base | ✅ `@AssertTrue` | — |
+| Q24 | Consistência | Quem está sem veículo não tem idade do veículo | Sem violações na base | ✅ `@AssertTrue` | — |
 
 Quando a entrada viola uma regra, a API responde **400** com a lista de campos inválidos (`errors: [{field, message}]`) no padrão ProblemDetail (RFC 7807).
 
-**Lacuna encontrada e recomendação:** as categorias (`tipo_envolvido`, `tipo_veiculo`, `tipo_acidente`, `fase_dia`, `tipo_pista`, `uso_solo`, `condicao_metereologica`) são aceitas na API como **qualquer texto** de até 120 caracteres. O `OneHotEncoder(handle_unknown="ignore")` evita que o modelo quebre, mas um valor digitado errado vira "categoria desconhecida" **sem aviso**. Recomendação: validar essas colunas contra a lista de `metadados.json` (enum no Pydantic e `@Pattern` no Spring) e também aplicar as regras Q13 e Q14 na entrada.
+**Lacuna encontrada e recomendação:** as categorias (`tipo_envolvido`, `tipo_veiculo`, `tipo_acidente`, `fase_dia`, `tipo_pista`, `uso_solo`, `condicao_metereologica`) são aceitas na API como **qualquer texto** de até 120 caracteres. O `OneHotEncoder(handle_unknown="ignore")` evita que o modelo quebre, mas um valor digitado errado vira "categoria desconhecida" **sem aviso**. Recomendação: validar essas colunas contra a lista de `metadados.json` (enum no Pydantic e `@Pattern` no Spring) e também aplicar a regra Q14 na entrada.
 
 ### 4.2 Relatório antes × depois (gerado pela ETL)
 
@@ -391,7 +395,9 @@ O sistema **não decide sozinho**: a faixa de risco é apoio, e o operador decid
 | Anonimização, bloqueio ou eliminação | Exclusão lógica imediata do caso; eliminação ou anonimização definitiva ao fim da retenção (8.4) |
 | Informação sobre compartilhamento | Tela de Privacidade: os dados não são compartilhados fora do órgão |
 
-### 8.4 Política de retenção
+### 8.4 Política de retenção (proposta para o uso real)
+
+> O protótipo **ainda não executa** esta política: não há rotina de anonimização ou descarte nem registro de acessos.
 
 | Dado | Prazo | Depois do prazo |
 |---|---|---|
