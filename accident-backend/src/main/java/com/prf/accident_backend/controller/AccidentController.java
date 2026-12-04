@@ -1,5 +1,6 @@
 package com.prf.accident_backend.controller;
 
+import java.net.URI;
 import java.security.Principal;
 import java.util.Map;
 
@@ -12,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.prf.accident_backend.dto.AccidentRequest;
-import com.prf.accident_backend.dto.AccidentResponse;
+import com.prf.accident_backend.dto.CreatedPredictionResponse;
 import com.prf.accident_backend.service.AccidentService;
 import com.prf.accident_backend.service.PredictionService;
 
@@ -30,13 +31,13 @@ public class AccidentController {
 
     @PostMapping("/predict")
     @Operation(summary = "Cadastra o caso e registra a primeira predição")
-    public ResponseEntity<AccidentResponse> predict(
+    public ResponseEntity<CreatedPredictionResponse> predict(
             @Valid @RequestBody AccidentRequest request,
             Principal principal) {
 
-        AccidentResponse response = accidentService.predict(request);
-
-        return ResponseEntity.ok(predictionService.predict(principal.getName(), request, response));
+        CreatedPredictionResponse prediction = predictionService.predict(principal.getName(), request,
+                accidentService.predict(request));
+        return ResponseEntity.created(URI.create("/api/predictions/" + prediction.id())).body(prediction);
     }
 
     @GetMapping("/health")

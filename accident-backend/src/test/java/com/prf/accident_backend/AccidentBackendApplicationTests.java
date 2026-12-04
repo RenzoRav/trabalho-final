@@ -157,11 +157,13 @@ class AccidentBackendApplicationTests {
         mvc.perform(auth(get("/api/analyses/{id}", id), other)).andExpect(status().isNotFound());
         mvc.perform(auth(get("/api/analyses/{id}", id), admin)).andExpect(status().isOk());
         mvc.perform(auth(post("/api/analyses/{id}/predictions", id), other)).andExpect(status().isNotFound());
-        long first = body(mvc.perform(auth(post("/api/analyses/{id}/predictions", id), owner))
+        MvcResult firstResponse = mvc.perform(auth(post("/api/analyses/{id}/predictions", id), owner))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.analysisId").value(id))
                 .andExpect(jsonPath("$.request.hora").value(1))
                 .andExpect(jsonPath("$.result.explanation.top_factors[0].feature").value("tipo_veiculo"))
-                .andReturn()).get("id").asLong();
+                .andReturn();
+        long first = body(firstResponse).get("id").asLong();
+        assertEquals("/api/predictions/" + first, firstResponse.getResponse().getHeader(HttpHeaders.LOCATION));
 
         String updated = CASE.replace("\"hora\":1", "\"hora\":2");
         mvc.perform(auth(json(put("/api/analyses/{id}", id), updated), owner))
@@ -198,8 +200,21 @@ class AccidentBackendApplicationTests {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("hora"));
         mvc.perform(auth(json(post("/api/predict"), CASE.replace("\"hora\":1", "\"hora\":1.5")), token))
                 .andExpect(status().isBadRequest());
-        mvc.perform(auth(json(post("/api/predict"), CASE), token)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.probability").value(0.45));
+        MvcResult created = mvc.perform(auth(json(post("/api/predict"), CASE), token))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").isNumber())
+                .andExpect(jsonPath("$.probability").value(0.45))
+                .andExpect(jsonPath("$.risk").value("alto"))
+                .andExpect(jsonPath("$.model_version").value("1.0.0"))
+                .andExpect(jsonPath("$.explanation.top_factors[0].feature").value("tipo_veiculo"))
+                .andReturn();
+        long id = body(created).get("id").asLong();
+        String location = created.getResponse().getHeader(HttpHeaders.LOCATION);
+        assertEquals("/api/predictions/" + id, location);
+        mvc.perform(auth(get(location), token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.analysisId").isNumber())
+                .andExpect(jsonPath("$.result.probability").value(0.45));
         assertEquals("Automóvel", model.predictionPayload.path("tipo_veiculo").asString());
         assertEquals(1, model.predictionPayload.path("hora").asInt());
         mvc.perform(auth(get("/api/predictions"), token)).andExpect(status().isOk())
@@ -212,6 +227,8 @@ class AccidentBackendApplicationTests {
         model.unavailable = true;
         mvc.perform(auth(json(post("/api/predict"), CASE), token)).andExpect(status().isBadGateway());
         mvc.perform(auth(get("/api/analyses"), token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(auth(get("/api/predictions"), token)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1));
     }
 
@@ -231,12 +248,12 @@ class AccidentBackendApplicationTests {
                 .andExpect(status().isBadRequest());
         mvc.perform(auth(json(post("/api/predict"), CASE.replace("Condutor", "Pedestre")
                         .replace("Automóvel", "Sem veículo").replace("\"idade_veiculo\":28", "\"idade_veiculo\":null")), token))
-                .andExpect(status().isOk());
+                .andExpect(status().isCreated());
         for (String valid : new String[] {"3|Amanhecer", "18|Pleno dia", "19|Anoitecer", "17|Plena Noite", "5|Plena Noite"}) {
             String[] parts = valid.split("\\|");
             mvc.perform(auth(json(post("/api/predict"), CASE.replace("\"hora\":1", "\"hora\":" + parts[0])
                             .replace("Plena Noite", parts[1])), token))
-                    .andExpect(status().isOk());
+                    .andExpect(status().isCreated());
         }
 
         String walking = CASE.replace("Condutor", "Pedestre").replace("Automóvel", "Sem veículo");
@@ -253,7 +270,7 @@ class AccidentBackendApplicationTests {
         mvc.perform(auth(json(post("/api/predict"), CASE.replace("\"trecho_km\":410", "\"trecho_km\":339.1")
                         .replace("Nublado", "Sol").replace("\"hora\":1", "\"hora\":17")
                         .replace("Plena Noite", "Anoitecer")), token))
-                .andExpect(status().isOk());
+                .andExpect(status().isCreated());
         assertEquals(330.0, model.predictionPayload.path("trecho_km").asDouble());
         mvc.perform(auth(get("/api/predictions"), token)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].request.trecho_km").value(330.0));

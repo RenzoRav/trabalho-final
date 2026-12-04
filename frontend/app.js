@@ -60,7 +60,11 @@ async function mock(method, path, body) {
     else if (!usr) throw new ApiError("Credenciais inválidas.", 401);
     return { token: "demo", type: "Bearer", user: usr };
   }
-  if (p === "/api/predict") { const r = mockPredict(body, u.id); DB.preds.unshift(r); return r.result; }
+  if (p === "/api/predict") {
+    const prediction = mockPredict(body, u.id);
+    DB.preds.unshift(prediction);
+    return { id: prediction.id, ...prediction.result };
+  }
   if (p === "/api/predictions") {
     let l = DB.preds.filter(x => isAdmin() || x.userId === u.id);
     if (q.get("userId")) l = l.filter(x => x.userId == q.get("userId"));
@@ -165,14 +169,8 @@ function viewPredict(app) {
     if (bad.length) { $("#msg").innerHTML = showErr({ message: "Corrija os campos abaixo.", errors: bad }); return; }
     const btn = f.querySelector(".btn"); btn.disabled = true; btn.textContent = "Calculando…";
     try {
-      const r = await api("POST", "/api/predict", body);
-      let id = r.id;
-      if (id == null) {
-        const l = await api("GET", "/api/predictions");
-        const mine = l.filter(x => x.userId === S.user.id);
-        if (!mine.length) throw new ApiError("A predição foi feita, mas não foi possível localizá-la no histórico.", 0);
-        id = Math.max(...mine.map(x => x.id));
-      }
+      const { id } = await api("POST", "/api/predict", body);
+      if (id == null) throw new ApiError("O servidor não retornou o ID da predição.", 0);
       location.hash = "#/result/" + id;
     }
     catch (e) { $("#msg").innerHTML = showErr(e); btn.disabled = false; btn.textContent = "Estimar risco"; }

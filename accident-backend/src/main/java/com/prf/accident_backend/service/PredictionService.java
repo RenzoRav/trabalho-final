@@ -14,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.prf.accident_backend.dto.AccidentRequest;
 import com.prf.accident_backend.dto.AccidentResponse;
+import com.prf.accident_backend.dto.CreatedPredictionResponse;
 import com.prf.accident_backend.dto.PredictionResponse;
 import com.prf.accident_backend.entity.Analysis;
 import com.prf.accident_backend.entity.Prediction;
@@ -37,11 +38,11 @@ public class PredictionService {
     private final JsonMapper objectMapper;
 
     @Transactional
-    public AccidentResponse predict(String email, AccidentRequest request, AccidentResponse response) {
+    public CreatedPredictionResponse predict(String email, AccidentRequest request, AccidentResponse response) {
         User user = analyses.findUser(email);
         Analysis analysis = analyses.create(user, request);
-        save(analysis, user, request, response);
-        return response;
+        Prediction prediction = save(analysis, user, request, response);
+        return new CreatedPredictionResponse(prediction.getId(), response);
     }
 
     @Transactional
