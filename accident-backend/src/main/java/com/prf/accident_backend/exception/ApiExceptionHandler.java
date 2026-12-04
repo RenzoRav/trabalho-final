@@ -15,17 +15,30 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import jakarta.validation.ConstraintViolationException;
+
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException exception,
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, "Verifique os campos informados.");
         List<Map<String, String>> errors = exception.getBindingResult().getFieldErrors().stream()
                 .map(error -> Map.of("field", error.getField(), "message", error.getDefaultMessage()))
                 .toList();
+        return handleExceptionInternal(exception, invalidFields(errors), headers, status, request);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ProblemDetail handleInvalidPredictionInput(ConstraintViolationException exception) {
+        return invalidFields(exception.getConstraintViolations().stream()
+                .map(error -> Map.of("field", error.getPropertyPath().toString(), "message", error.getMessage()))
+                .toList());
+    }
+
+    private ProblemDetail invalidFields(List<Map<String, String>> errors) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Verifique os campos informados.");
         problem.setProperty("errors", errors);
-        return handleExceptionInternal(exception, problem, headers, status, request);
+        return problem;
     }
 
     @Override

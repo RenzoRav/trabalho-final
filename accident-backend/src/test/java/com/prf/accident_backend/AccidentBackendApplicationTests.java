@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -29,6 +30,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -75,6 +77,7 @@ class AccidentBackendApplicationTests {
     @Autowired private MockMvc mvc;
     @Autowired private JsonMapper mapper;
     @Autowired private StubModel model;
+    @Autowired private JdbcTemplate jdbc;
 
     @DynamicPropertySource
     static void secrets(DynamicPropertyRegistry properties) {
@@ -93,6 +96,7 @@ class AccidentBackendApplicationTests {
                 1, "grave_ou_obito", "alto", 0.06, 0.12, explanation);
         model.unavailable = false;
         model.predictionStatus = 200;
+        model.predictionCalls = 0;
     }
 
     @Test
@@ -105,8 +109,7 @@ class AccidentBackendApplicationTests {
         mvc.perform(auth(get("/api/model"), token)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.versao_modelo").value("1.0.0"));
         mvc.perform(auth(get("/api/model-card"), token)).andExpect(status().isOk())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
-                        .string("# Model card"));
+                .andExpect(content().string("# Model card"));
         mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
         mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
@@ -233,6 +236,72 @@ class AccidentBackendApplicationTests {
     }
 
     @Test
+    void rejectsUnknownCategoriesBeforeModelAndAcceptsOfficialAndOptionalValues() throws Exception {
+        String token = register("catalog@example.com").get("token").asString();
+        for (String field : List.of("tipo_envolvido", "tipo_veiculo", "tipo_acidente", "br", "dia_semana",
+                "fase_dia", "condicao_metereologica", "tipo_pista", "uso_solo", "faixa_etaria")) {
+            var invalid = mapper.readTree(CASE).asObject();
+            invalid.put(field, field.equals("br") ? "BR-999" : "Categoria inventada");
+            mvc.perform(auth(json(post("/api/predict"), mapper.writeValueAsString(invalid)), token))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.errors[0].field").value(field))
+                    .andExpect(jsonPath("$.errors[0].message").value("Valor fora do catálogo."));
+        }
+        assertEquals(0, model.predictionCalls);
+        mvc.perform(auth(get("/api/analyses"), token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        String invalid = CASE.replace("BR-316", "BR-999");
+        mvc.perform(auth(json(post("/api/analyses"), invalid), token)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("br"));
+
+        var official = mapper.readTree(CASE).asObject();
+        for (String field : List.of("br", "tipo_acidente", "tipo_veiculo", "condicao_metereologica")) {
+            official.put(field, "Outros");
+        }
+        mvc.perform(auth(json(post("/api/predict"), mapper.writeValueAsString(official)), token))
+                .andExpect(status().isCreated());
+        assertEquals("Outros", model.predictionPayload.path("tipo_veiculo").asString());
+
+        var optional = mapper.readTree(CASE).asObject();
+        optional.remove(List.of("tipo_veiculo", "faixa_etaria", "idade_veiculo"));
+        optional.putNull("condicao_metereologica");
+        var analysis = body(mvc.perform(auth(json(post("/api/analyses"), mapper.writeValueAsString(optional)), token))
+                .andExpect(status().isCreated()).andReturn());
+        long analysisId = analysis.path("id").asLong();
+        mvc.perform(auth(json(put("/api/analyses/{id}", analysisId), invalid), token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("br"));
+        mvc.perform(auth(post("/api/analyses/{id}/predictions", analysisId), token))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.request.br").value("BR-316"));
+        assertEquals(2, model.predictionCalls);
+    }
+
+    @Test
+    void readsStoredCategoriesThatAreNoLongerAccepted() throws Exception {
+        String token = register("legacy@example.com").get("token").asString();
+        var created = body(mvc.perform(auth(json(post("/api/predict"), CASE), token))
+                .andExpect(status().isCreated()).andReturn());
+        long id = created.path("id").asLong();
+        var prediction = body(mvc.perform(auth(get("/api/predictions/{id}", id), token))
+                .andExpect(status().isOk()).andReturn());
+        long analysisId = prediction.path("analysisId").asLong();
+        String legacy = CASE.replace("BR-316", "BR-999");
+        jdbc.update("update analyses set request_data = ? where id = ?", legacy, analysisId);
+        jdbc.update("update predictions set request_data = ? where id = ?", legacy, id);
+
+        mvc.perform(auth(get("/api/analyses/{id}", analysisId), token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.request.br").value("BR-999"));
+        mvc.perform(auth(get("/api/analyses/{id}/predictions", analysisId), token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].request.br").value("BR-999"));
+        mvc.perform(auth(get("/api/predictions/{id}", id), token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.result.probability").value(0.45));
+        mvc.perform(auth(post("/api/analyses/{id}/predictions", analysisId), token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("br"));
+        assertEquals(1, model.predictionCalls);
+    }
+
+    @Test
     void rejectsIncoherentCombinations() throws Exception {
         String token = register("coherence@example.com").get("token").asText();
         mvc.perform(auth(json(post("/api/predict"), CASE.replace("\"hora\":1", "\"hora\":23")
@@ -326,6 +395,7 @@ class AccidentBackendApplicationTests {
         private AccidentResponse response;
         private boolean unavailable;
         private int predictionStatus;
+        private int predictionCalls;
         private JsonNode predictionPayload;
 
         StubModel(JsonMapper mapper) {
@@ -348,6 +418,7 @@ class AccidentBackendApplicationTests {
                 case "GET /model-card" -> reply(request, 200, "text/plain; charset=utf-8",
                         "# Model card".getBytes(StandardCharsets.UTF_8));
                 case "POST /predict" -> {
+                    predictionCalls++;
                     predictionPayload = mapper.readTree(request.body());
                     yield json(request, predictionStatus, response);
                 }

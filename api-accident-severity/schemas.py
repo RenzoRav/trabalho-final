@@ -1,26 +1,26 @@
-from typing import Annotated, Literal
+import json
+from pathlib import Path
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field
 
-Category = Annotated[str, StringConstraints(min_length=1, max_length=120, pattern=r"\S")]
-Weekday = Literal[
-    "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"
-]
+METADATA = Path(__file__).resolve().parents[1] / "data_processed" / "metadados.json"
+CATEGORIES = json.loads(METADATA.read_text(encoding="utf-8"))["features_categoricas"]
 
 
 class AccidentInput(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False, strict=True)
 
-    tipo_envolvido: Category
-    tipo_veiculo: Category | None = None
-    tipo_acidente: Category
-    br: str = Field(pattern=r"^(BR-[0-9]{1,3}|Outros)$")
-    dia_semana: Weekday
-    fase_dia: Category
-    condicao_metereologica: Category | None = None
-    tipo_pista: Category
-    uso_solo: Category
-    faixa_etaria: Literal["0-17", "18-29", "30-44", "45-59", "60+"] | None = None
+    tipo_envolvido: Literal[*CATEGORIES["tipo_envolvido"]]
+    tipo_veiculo: Literal[*CATEGORIES["tipo_veiculo"]] | None = None
+    tipo_acidente: Literal[*CATEGORIES["tipo_acidente"]]
+    br: Literal[*CATEGORIES["br"]]
+    dia_semana: Literal[*CATEGORIES["dia_semana"]]
+    fase_dia: Literal[*CATEGORIES["fase_dia"]]
+    condicao_metereologica: Literal[*CATEGORIES["condicao_metereologica"]] | None = None
+    tipo_pista: Literal[*CATEGORIES["tipo_pista"]]
+    uso_solo: Literal[*CATEGORIES["uso_solo"]]
+    faixa_etaria: Literal[*CATEGORIES["faixa_etaria"]] | None = None
     hora: int = Field(ge=0, le=23)
     trecho_km: float = Field(ge=0)
     idade_veiculo: float | None = Field(default=None, ge=0)

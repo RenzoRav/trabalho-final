@@ -12,6 +12,7 @@ RUN python -m pip install --upgrade pip \
 
 COPY api-accident-severity ./api-accident-severity
 COPY models ./models
+COPY data_processed/metadados.json ./data_processed/metadados.json
 COPY docs/MODELCARD.md ./docs/MODELCARD.md
 
 EXPOSE 8000

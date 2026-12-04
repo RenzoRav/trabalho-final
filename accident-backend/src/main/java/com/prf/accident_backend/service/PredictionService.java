@@ -24,6 +24,8 @@ import com.prf.accident_backend.exception.PythonApiException;
 import com.prf.accident_backend.repository.PredictionRepository;
 
 import jakarta.persistence.criteria.Predicate;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -36,6 +38,7 @@ public class PredictionService {
     private final AnalysisService analyses;
     private final AccidentService accidentService;
     private final JsonMapper objectMapper;
+    private final Validator validator;
 
     @Transactional
     public CreatedPredictionResponse predict(String email, AccidentRequest request, AccidentResponse response) {
@@ -50,6 +53,10 @@ public class PredictionService {
         User user = analyses.findUser(email);
         Analysis analysis = analyses.findOwnedForUpdate(id, user);
         AccidentRequest request = analyses.readRequest(analysis);
+        var violations = validator.validate(request);
+        if (!violations.isEmpty()) {
+            throw new ConstraintViolationException(violations);
+        }
         AccidentResponse result = accidentService.predict(request);
         return toResponse(save(analysis, user, request, result));
     }

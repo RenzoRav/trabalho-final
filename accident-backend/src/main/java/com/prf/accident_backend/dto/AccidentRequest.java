@@ -11,9 +11,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
-import jakarta.validation.constraints.Size;
 
 @Schema(example = """
         {
@@ -30,34 +28,34 @@ import jakarta.validation.constraints.Size;
         """)
 public record AccidentRequest(
 
-        @NotBlank @Size(max = 120)
+        @NotBlank @CatalogCategory("tipo_envolvido")
         String tipo_envolvido,
 
-        @Pattern(regexp = "(?s).*\\S.*") @Size(max = 120)
+        @CatalogCategory("tipo_veiculo")
         String tipo_veiculo,
 
-        @NotBlank @Size(max = 120)
+        @NotBlank @CatalogCategory("tipo_acidente")
         String tipo_acidente,
 
-        @NotBlank @Pattern(regexp = "BR-[0-9]{1,3}|Outros")
+        @NotBlank @CatalogCategory("br")
         String br,
 
-        @NotBlank @Pattern(regexp = "segunda-feira|terça-feira|quarta-feira|quinta-feira|sexta-feira|sábado|domingo")
+        @NotBlank @CatalogCategory("dia_semana")
         String dia_semana,
 
-        @NotBlank @Size(max = 120)
+        @NotBlank @CatalogCategory("fase_dia")
         String fase_dia,
 
-        @Pattern(regexp = "(?s).*\\S.*") @Size(max = 120)
+        @CatalogCategory("condicao_metereologica")
         String condicao_metereologica,
 
-        @NotBlank @Size(max = 120)
+        @NotBlank @CatalogCategory("tipo_pista")
         String tipo_pista,
 
-        @NotBlank @Size(max = 120)
+        @NotBlank @CatalogCategory("uso_solo")
         String uso_solo,
 
-        @Pattern(regexp = "0-17|18-29|30-44|45-59|60\\+")
+        @CatalogCategory("faixa_etaria")
         String faixa_etaria,
 
         @NotNull @Min(0) @Max(23)
