@@ -1,6 +1,8 @@
 package com.prf.accident_backend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
@@ -16,8 +18,10 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -119,6 +123,57 @@ class AccidentBackendApplicationTests {
                         .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:5173"));
+    }
+
+    @Test
+    void documentsActualStatusesBodiesAndLocationHeaders() throws Exception {
+        JsonNode docs = body(mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn());
+        JsonNode paths = docs.path("paths");
+        assertResponses(paths, "/api/predict", "post", "201", "400", "401", "502");
+        assertResponses(paths, "/api/health", "get", "200", "502");
+        assertResponses(paths, "/api/model", "get", "200", "401", "502");
+        assertResponses(paths, "/api/model-card", "get", "200", "401", "502");
+        assertResponses(paths, "/api/auth/register", "post", "201", "400", "409");
+        assertResponses(paths, "/api/auth/login", "post", "200", "400", "401");
+        assertResponses(paths, "/api/analyses", "post", "201", "400", "401");
+        assertResponses(paths, "/api/analyses", "get", "200", "401");
+        assertResponses(paths, "/api/analyses/{id}", "get", "200", "400", "401", "404");
+        assertResponses(paths, "/api/analyses/{id}", "put", "200", "400", "401", "404");
+        assertResponses(paths, "/api/analyses/{id}", "delete", "204", "400", "401", "404");
+        assertResponses(paths, "/api/analyses/{id}/predictions", "post", "201", "400", "401", "404", "502");
+        assertResponses(paths, "/api/analyses/{id}/predictions", "get", "200", "400", "401", "404");
+        assertResponses(paths, "/api/predictions", "get", "200", "400", "401", "403");
+        assertResponses(paths, "/api/predictions/{id}", "get", "200", "400", "401", "404");
+        assertResponses(paths, "/api/predictions/{id}/review", "post", "200", "400", "401", "404");
+        assertResponses(paths, "/api/users", "get", "200", "401", "403");
+        assertResponses(paths, "/api/users/me", "get", "200", "401", "404");
+        assertResponses(paths, "/api/users/{id}", "get", "200", "400", "401", "403", "404");
+        assertResponses(paths, "/api/users/{id}", "put", "200", "400", "401", "403", "404");
+        assertResponses(paths, "/api/users/{id}", "delete", "204", "400", "401", "403", "404");
+
+        for (String path : List.of("/api/predict", "/api/analyses", "/api/analyses/{id}/predictions")) {
+            JsonNode created = paths.path(path).at("/post/responses/201");
+            assertEquals("string", created.at("/headers/Location/schema/type").asString(), path);
+            assertFalse(created.at("/content/application~1json/schema").isMissingNode(), path);
+        }
+        assertFalse(paths.path("/api/auth/register").at("/post/responses/201/content/application~1json/schema")
+                .isMissingNode());
+        assertFalse(paths.path("/api/model-card").at("/get/responses/200/content/text~1plain/schema").isMissingNode());
+        assertTrue(paths.path("/api/analyses/{id}").at("/delete/responses/204/content").isMissingNode());
+        assertTrue(paths.path("/api/users/{id}").at("/delete/responses/204/content").isMissingNode());
+
+        JsonNode predict = paths.path("/api/predict").path("post");
+        assertEquals("#/components/schemas/CreatedPredictionResponse",
+                predict.at("/responses/201/content/application~1json/schema/$ref").asString());
+        assertEquals("#/components/schemas/AccidentRequest",
+                predict.at("/requestBody/content/application~1json/schema/$ref").asString());
+        assertEquals("#/components/responses/InvalidAccident", predict.at("/responses/400/$ref").asString());
+        assertEquals("br", docs.at("/components/responses/InvalidAccident/content/application~1problem+json"
+                + "/example/errors/0/field").asString());
+        JsonNode createdSchema = docs.at("/components/schemas/CreatedPredictionResponse");
+        assertFalse(createdSchema.at("/properties/probability").isMissingNode());
+        assertFalse(createdSchema.at("/properties/id").isMissingNode());
+        assertFalse(createdSchema.at("/example/explanation").isMissingNode());
     }
 
     @Test
@@ -299,6 +354,12 @@ class AccidentBackendApplicationTests {
         mvc.perform(auth(post("/api/analyses/{id}/predictions", analysisId), token))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("br"));
         assertEquals(1, model.predictionCalls);
+    }
+
+    private void assertResponses(JsonNode paths, String path, String method, String... codes) {
+        var actual = new HashSet<String>();
+        paths.path(path).path(method).path("responses").propertyNames().forEach(actual::add);
+        assertEquals(Set.of(codes), actual, method + " " + path);
     }
 
     @Test
