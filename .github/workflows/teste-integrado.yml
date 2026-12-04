@@ -1,0 +1,66 @@
+name: Teste integrado do sistema
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  sistema:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: accident_db
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres-ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d accident_db"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: mvn -B -ntp -f accident-backend/pom.xml verify
+      - run: |
+          python -m pip install -r api-accident-severity/requirements.txt playwright
+          if ! command -v google-chrome >/dev/null; then
+            python -m playwright install chromium
+          fi
+      - name: Executa navegador, Spring, OpenFeign, FastAPI e PostgreSQL
+        run: |
+          export DB_URL=jdbc:postgresql://127.0.0.1:5432/accident_db DB_USER=postgres DB_PASSWORD=postgres-ci
+          export JWT_SECRET="$(openssl rand -base64 32)"
+          export ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=Validacao-CI-123
+          export CORS_ALLOWED_ORIGINS=http://localhost:5173 PYTHON_API_URL=http://127.0.0.1:8000
+          python -m uvicorn app:app --app-dir api-accident-severity --host 127.0.0.1 --port 8000 > /tmp/api-python.log 2>&1 &
+          model_pid=$!
+          java -jar accident-backend/target/accident-backend-0.0.1-SNAPSHOT.jar > /tmp/spring.log 2>&1 &
+          spring_pid=$!
+          python -m http.server 5173 --bind 127.0.0.1 --directory frontend > /tmp/front.log 2>&1 &
+          front_pid=$!
+          trap 'kill "$model_pid" "$spring_pid" "$front_pid" 2>/dev/null || true; tail -80 /tmp/api-python.log; tail -55 /tmp/spring.log' EXIT
+          for attempt in {1..80}; do
+            if curl -fs http://localhost:8080/api/health; then break; fi
+            sleep 1
+          done
+          curl -fsS http://localhost:8080/api/health
+          python .github/scripts/test-sistema.py
+          kill "$model_pid"
+          wait "$model_pid" || true
+          [ "$(curl -s -o /tmp/unavailable.json -w '%{http_code}' http://localhost:8080/api/health)" = 502 ]
+          echo 'PASS: falha real do FastAPI vira HTTP 502 no Spring'
+      - name: Confere registros no PostgreSQL
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$PG_CONTAINER" psql -U postgres -d accident_db -Atc 'select count(*) from predictions' | grep -Fx 3
+          docker exec "$PG_CONTAINER" psql -U postgres -d accident_db -Atc 'select count(*) from predictions where review_requested_at is not null' | grep -Fx 1
+          docker exec "$PG_CONTAINER" psql -U postgres -d accident_db -Atc 'select count(*) from analyses where deleted_at is not null' | grep -Fx 1
